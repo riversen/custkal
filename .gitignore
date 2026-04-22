@@ -1,0 +1,23 @@
+# Backup files created by the scripts
+*.backup.*
+
+# Self-logs written to /tmp by the scripts — should never land in the repo,
+# but ignore locally in case someone runs the scripts from a clone.
+*.log
+*.timing
+scriptlogs/
+
+# Editor / IDE
+*.swp
+*.swo
+.vscode/
+.idea/
+*.sublime-*
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Shell session noise
+.zsh_history
+.bash_history
