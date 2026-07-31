@@ -17,7 +17,6 @@ written authorization to test is illegal in most jurisdictions.
 | `kali-config.sh` | Base environment — shell, terminal, session logging, dotfiles, engagement template |
 | `kali-pentest-tools.sh` | Pentest tooling — Go/Rust/pipx tools, reference repos, wordlists |
 | `kali-nessus-install.sh` | **Optional.** Install Tenable Nessus with license registration |
-| `kali-burp-install.sh` | **Optional.** Install Burp Suite Pro, back up / restore licence activation |
 | `kali-scope-firewall.sh` | Engagement scope + firewall-enforced IP blocklist |
 | `kali-dc-discover.sh` | Find DNS servers and AD Domain Controllers in scope, optionally set resolver |
 
@@ -103,19 +102,12 @@ sudo /opt/nessus/sbin/nessuscli fetch --register <CODE>
 sudo /opt/nessus/sbin/nessuscli update --all
 ```
 
-## `kali-burp-install.sh` — Burp Suite Professional (optional)
 
 Since Burp **2026.4** PortSwigger ships a single installer for every edition — the edition is decided by what you activate, not what you download. This script fetches and installs the current release, then reminds you to activate Pro.
 
 Activation itself is interactive by design (it contacts PortSwigger and is tied to your account), so it isn't scripted. What *is* scripted is backing up and restoring an already-activated licence, which is how you avoid re-activating on every fresh engagement VM.
 
 ```bash
-./kali-burp-install.sh                            # fetch latest + install
-./kali-burp-install.sh --installer ./burpsuite.sh # use a local installer
-./kali-burp-install.sh --version 2026.7.1         # pin a version
-./kali-burp-install.sh --dir /opt/BurpSuite       # install location
-./kali-burp-install.sh --no-verify                # skip checksum prompt
-./kali-burp-install.sh -y                         # assume yes on prompts
 ```
 
 Installs to `/opt/BurpSuitePro`, symlinked to `/usr/local/bin/burppro`.
@@ -128,10 +120,8 @@ Activation state lives in `~/.java/.userPrefs/burp/prefs.xml`.
 
 ```bash
 # Once activated, back it up
-./kali-burp-install.sh --backup-prefs ~/burp-prefs.xml
 
 # On the next fresh VM, restore instead of re-activating
-./kali-burp-install.sh --restore-prefs ~/burp-prefs.xml
 ```
 
 That prefs file is a credential. Keep it out of git and out of any engagement directory you hand to a client. Burp licences are per-user and tied to your PortSwigger account.
