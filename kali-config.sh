@@ -193,7 +193,7 @@ step_essentials() {
         zsh tmux vim neovim git curl wget ca-certificates gnupg \
         ripgrep fd-find bat jq fzf zoxide direnv \
         xclip xsel wl-clipboard \
-        htop tree ncdu pv rlwrap age pipx tldr \
+        htop tree ncdu pv rlwrap age pipx tealdeer \
         dnsutils whois iputils-tracepath mtr-tiny net-tools bsdmainutils \
         python3-venv python3-pip \
         build-essential pkg-config libssl-dev \
@@ -551,6 +551,10 @@ _kali_rotate_logs &!
 #     [[ -z "$KALI_SCRIPT_SESSION" ]] && export KALI_SCRIPT_SESSION=1 && log-session
 
 log-session() {
+    if [[ -n "$KALI_SCRIPT_SESSION" ]]; then
+        echo "already logging this session (KALI_SCRIPT_SESSION=$KALI_SCRIPT_SESSION)" >&2
+        return 1
+    fi
     command -v script &>/dev/null || { echo "script(1) not installed" >&2; return 1; }
     local logdir="$HOME/scriptlogs"
     mkdir -p "$logdir" && chmod 700 "$logdir"
@@ -561,7 +565,7 @@ log-session() {
     print -P "%F{245}   replay:%f  scriptreplay --log-timing=$timingfile --log-out=$logfile"
     print -P "%F{245}   end with:%f exit"
     echo
-    script -q --log-out "$logfile" --log-timing "$timingfile"
+    KALI_SCRIPT_SESSION="$ts" script -q --log-out "$logfile" --log-timing "$timingfile"
 }
 
 # ========== USER CUSTOMIZATIONS ==========
@@ -909,11 +913,17 @@ step_background() {
     if command -v xfconf-query &>/dev/null; then
         local ch=xfce4-desktop
         local -a workspaces
+        # On non-XFCE systems (GNOME, KDE, minimal), xfconf-query exists but
+        # returns no workspace channels, so grep returns 1 and — combined
+        # with `set -Eo pipefail` + ERR trap — produces misleading "failed
+        # at line N" output. Trailing `|| true` keeps the pipeline exit 0.
         mapfile -t workspaces < <(
-            xfconf-query -c "$ch" -l 2>/dev/null \
-                | grep -E '^/backdrop/screen[0-9]+/monitor[^/]+/workspace[0-9]+/' \
-                | sed -E 's#^(/backdrop/screen[0-9]+/monitor[^/]+/workspace[0-9]+)/.*#\1#' \
-                | sort -u
+            {
+                xfconf-query -c "$ch" -l 2>/dev/null \
+                    | grep -E '^/backdrop/screen[0-9]+/monitor[^/]+/workspace[0-9]+/' \
+                    | sed -E 's#^(/backdrop/screen[0-9]+/monitor[^/]+/workspace[0-9]+)/.*#\1#' \
+                    | sort -u
+            } || true
         )
         if (( ${#workspaces[@]} == 0 )); then
             workspaces=(
@@ -957,10 +967,31 @@ step_background() {
 step_apt_upgrade() {
     step apt_upgrade "apt update && apt full-upgrade"
     [[ "$DRY_RUN" == "1" ]] && { log "DRY: apt update + full-upgrade"; return 0; }
-    $SUDO apt-get update || warn "apt update had issues"
-    $SUDO DEBIAN_FRONTEND=noninteractive apt-get full-upgrade -y || warn "upgrade had issues"
+
+    local rc=0
+
+    $SUDO apt-get update || { warn "apt update had issues"; rc=1; }
+
+    # Use `env` rather than a bare VAR=val prefix: bash only treats an
+    # assignment as an assignment when it is literally the first word at
+    # parse time. With $SUDO empty (running as root) `$SUDO VAR=x cmd`
+    # makes bash try to execute "VAR=x" as a command.
+    if ! $SUDO env DEBIAN_FRONTEND=noninteractive apt-get full-upgrade -y; then
+        warn "full-upgrade did not complete"
+        warn "  usually a flaky mirror. Pin one and retry:"
+        warn "    sudo sed -i 's|http://http.kali.org/kali|http://kali.download/kali|' /etc/apt/sources.list"
+        warn "    sudo apt update && sudo apt full-upgrade -y"
+        rc=1
+    fi
+
     $SUDO apt-get autoremove -y || true
-    ok "system updated"
+
+    if (( rc == 0 )); then
+        ok "system updated"
+    else
+        warn "apt_upgrade finished with errors — system may be partially upgraded"
+        return 1
+    fi
 }
 
 #=======================================================================
